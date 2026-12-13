@@ -8,3 +8,10 @@ report/*.out
 report/*.fls
 report/*.fdb_latexmk
 .DS_Store
+video/*.aux
+video/*.log
+video/*.nav
+video/*.out
+video/*.snm
+video/*.toc
+video_script.md

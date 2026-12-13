@@ -1,0 +1,247 @@
+% Video slides (rendered to 1920x1080 PNGs by assemble_video.py). Compile with xelatex.
+\documentclass[aspectratio=169,10pt,t]{beamer}
+\usefonttheme{professionalfonts}          % keep Computer Modern for math
+\usepackage{fontspec}
+\setsansfont{Inter}[Path=/usr/share/fonts/opentype/inter/, Extension=.otf,
+  UprightFont=*-Regular, BoldFont=*-SemiBold, ItalicFont=*-Italic, BoldItalicFont=*-SemiBoldItalic]
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath,amssymb,tikz,graphicx}
+\usetikzlibrary{positioning}
+\definecolor{navy}{HTML}{101821}\definecolor{ink}{HTML}{182028}\definecolor{muted}{HTML}{5B6470}
+\definecolor{blue}{HTML}{257DE0}\definecolor{orange}{HTML}{F47230}\definecolor{aqua}{HTML}{00B894}
+\definecolor{bg}{HTML}{F6F7F9}\definecolor{card}{HTML}{FFFFFF}\definecolor{line}{HTML}{DFE3E8}
+\definecolor{good}{HTML}{0AAC23}\definecolor{crit}{HTML}{DC3C3D}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{background canvas}{bg=bg}
+\setbeamercolor{normal text}{fg=ink}
+\setbeamertemplate{frametitle}{}
+\newcommand{\Xf}{\mathcal X_f}
+% ---- layout helpers ----
+\newcommand{\chaptag}[1]{\begin{tikzpicture}[remember picture,overlay]
+  \fill[blue] ([xshift=0.55cm,yshift=-0.55cm]current page.north west) rectangle ++(0.08,-0.42);
+  \node[anchor=west,font=\scriptsize\bfseries,text=muted] at ([xshift=0.75cm,yshift=-0.76cm]current page.north west) {\MakeUppercase{#1}};
+  \end{tikzpicture}}
+\newcommand{\headline}[1]{\begin{tikzpicture}[remember picture,overlay]
+  \node[anchor=north west,inner sep=0pt,text width=14.4cm,align=left,font=\fontsize{17}{21}\selectfont\bfseries,text=ink]
+   at ([xshift=0.75cm,yshift=-1.12cm]current page.north west){#1};\end{tikzpicture}\par\vspace*{1.25cm}}
+\newcommand{\sub}[1]{{\small\color{muted}#1\par}}
+\newcommand{\card}[4][\linewidth]{% width, accent, title, body
+  \begin{tikzpicture}\node[fill=card,draw=line,rounded corners=4pt,inner sep=9pt,text width=#1-18pt,align=left]{%
+  {\small\bfseries\color{#2}#3}\par\vspace{4pt}{\footnotesize #4}};\end{tikzpicture}}
+\newcommand{\stat}[3]{\begin{minipage}[t]{3.6cm}{\fontsize{26}{28}\selectfont\bfseries\color{#1}#2}\par\vspace{2pt}{\footnotesize\color{muted}#3}\end{minipage}}
+\newcommand{\darkpage}{\setbeamercolor{background canvas}{bg=navy}\setbeamercolor{normal text}{fg=white}\usebeamercolor[fg]{normal text}}
+\newcommand{\figslide}[4]{% chapter, title, subtitle, file
+  \begin{frame}\chaptag{#1}\headline{#2}\sub{#3}\vspace{0.2cm}
+  \begin{center}\begin{tikzpicture}\node[fill=white,draw=line,rounded corners=4pt,inner sep=6pt]{\includegraphics[width=\linewidth,height=5.3cm,keepaspectratio]{#4}};\end{tikzpicture}\end{center}\end{frame}}
+\newcommand{\tk}[3]{\begin{minipage}[t]{0.06\textwidth}{\fontsize{18}{20}\selectfont\bfseries\color{#1}#2}\end{minipage}\begin{minipage}[t]{0.9\textwidth}\raggedright\normalsize #3\end{minipage}\par\vspace{9pt}}
+\setbeamersize{text margin left=0.75cm,text margin right=0.75cm}
+\hyphenpenalty=10000\exhyphenpenalty=10000
+\begin{document}
+
+% 00 title -----------------------------------------------------------------
+{\darkpage
+\begin{frame}
+\begin{tikzpicture}[remember picture,overlay]
+ \fill[blue] ([xshift=0.75cm,yshift=-2.0cm]current page.north west) rectangle ++(1.2,-0.08);
+ \node[anchor=north west,text width=14cm,align=left,inner sep=0pt](T) at ([xshift=0.75cm,yshift=-2.45cm]current page.north west)
+   {{\fontsize{22}{27}\selectfont\bfseries Real-Time Autonomous Racing\\\& Overtaking via NMPC and LTV-MPC}\\[10pt]
+    {\normalsize\color{white!70}Nonlinear vs.\ linear time-varying MPC, and what changes when the opponent fights back}};
+ \node[anchor=south west,align=left,font=\small,text=white!85,inner sep=0pt]
+   at ([xshift=0.75cm,yshift=0.85cm]current page.south west){\textbf{Elouan Bruneau \;·\; Stanislas Henon \;·\; Thomas Wand}\\[3pt]{\color{white!55}ME C231A / EECS C220B \;·\; UC Berkeley \;·\; Fall 2026}};
+\end{tikzpicture}
+\end{frame}}
+
+% 01 questions -------------------------------------------------------------
+\begin{frame}\chaptag{Motivation}
+\headline{Three questions}
+\vspace{0.3cm}
+\begin{columns}[T]
+\column{0.32\textwidth}\card{blue}{1 \;Solver}{Does a fast \textbf{LTV-MPC} (one sparse QP) race as well as a full \textbf{NMPC}, on a car it does not model exactly?}
+\column{0.32\textwidth}\card{aqua}{2 \;Feasibility}{Can a \textbf{terminal set} keep short horizons from planning themselves off the track?}
+\column{0.32\textwidth}\card{orange}{3 \;Opponents}{What happens when the defender \textbf{knows the rules} and exploits them, and does game-theoretic reasoning help?}
+\end{columns}
+\end{frame}
+
+% 02 model vs plant --------------------------------------------------------
+\begin{frame}\chaptag{Formulation \;·\; model vs.\ plant}
+\headline{Plan with one model, drive another}
+\vspace{0.15cm}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\card{blue}{Prediction model $f$: kinematic bicycle, Frenet frame}{%
+$x=[s,\,e_y,\,e_\psi,\,v]^\top,\qquad u=[a,\,\delta]^\top$\\[3pt]$\beta=\arctan\!\big(\tfrac{l_r}{l_f+l_r}\tan\delta\big)$
+\[\dot s=\frac{v\cos(e_\psi+\beta)}{1-\kappa(s)\,e_y},\qquad \dot e_y=v\sin(e_\psi+\beta)\]
+\[\dot e_\psi=\frac{v}{l_r}\sin\beta-\kappa(s)\,\dot s,\qquad \dot v=a\]
+RK4, $T_s=0.1$\,s:\; $x_{t+k+1}=f(x_{t+k},u_{t+k})$}
+\column{0.5\textwidth}
+\card{orange}{Plant $f_{\text{test}}$: dynamic bicycle + Pacejka tires}{%
+$z=[s,\,e_y,\,e_\psi,\,v_x,\,v_y,\,r]^\top$, integrated at 5\,ms
+\[F_{y}=\mu F_z\sin\!\big(C\arctan(B\alpha)\big),\qquad \mu=1.1\]
+Tire slip and lateral dynamics are \textbf{never seen} by the MPC.\\[4pt]
+Only link: the measured state, \;$x_t=x(t)$.\\[3pt]
+{\color{muted}Constraints tightened: 1\,m track margin, \mbox{$a_{lat}\le0.75\,\mu g$}.}}
+\end{columns}
+\end{frame}
+
+% 03 CFTOC -----------------------------------------------------------------
+\begin{frame}\chaptag{Formulation \;·\; the CFTOC}
+\headline{One optimal control problem, solved every 0.1\,s}
+\vspace{0.1cm}
+\begin{columns}[c]
+\column{0.62\textwidth}
+\begin{tikzpicture}\node[fill=card,draw=line,rounded corners=4pt,inner sep=10pt]{%
+$\displaystyle
+\begin{aligned}
+\min_{U_t}\;\;& {\color{blue}-q_s\,(s_{t+N}-s_t)}\;+\;\sum_{k=0}^{N-1}{\color{muted}\|u_{t+k}\|_R^2+\|\Delta u_{t+k}\|_{R_\Delta}^2}\;+\;{\color{orange}\rho(\epsilon)}\\[4pt]
+\text{s.t.}\;\;& x_{t+k+1}=f(x_{t+k},u_{t+k}),\qquad x_t=x(t)\\
+& u_{t+k}\in\mathcal U,\qquad |\Delta u_{t+k}|\le\dot u_{\max}T_s\\
+& |e_{y,t+k}|\le w-{\color{orange}\epsilon^{e}_k}\\
+& |v^2\tan\delta/L|\le a_{lat}+{\color{orange}\epsilon^{lat}_k}\\
+& \Big\|\Big(\tfrac{s-s^o}{A},\tfrac{e_y-e_y^o}{B}\Big)\Big\|_2\ge1-{\color{orange}\epsilon^{o}_k}\\
+& {\color{aqua}x_{t+N}\in\Xf}
+\end{aligned}$};\end{tikzpicture}
+\column{0.36\textwidth}\footnotesize
+{\color{blue}\textbf{Progress}} \;maximise distance along the track in $N=25$ steps (2.5\,s)\par\vspace{7pt}
+{\color{muted}\textbf{Effort \& smoothness}} \;inputs and input rates\par\vspace{7pt}
+{\color{orange}\textbf{Soft constraints}} \;track, friction, opponent ellipse; opponent slack priced $10\times$ track slack\par\vspace{7pt}
+{\color{aqua}\textbf{Terminal set}} \;every plan must end able to brake for the next corner
+\end{columns}
+\end{frame}
+
+% 04 two solvers -----------------------------------------------------------
+\begin{frame}\chaptag{Formulation \;·\; two solvers, same problem}
+\headline{NMPC vs.\ sparse LTV-MPC}
+\vspace{0.15cm}
+\begin{columns}[T]
+\column{0.42\textwidth}
+\card{orange}{NMPC \;\textmd{(CasADi + IPOPT)}}{%
+Solves the CFTOC above directly: multiple shooting, exact nonlinear model and constraints.\\[5pt]
+Warm-started from the shifted previous solution and multipliers.\\[5pt]
+{\color{muted}Exact, but an interior-point NLP every step.}}
+\column{0.56\textwidth}
+\card{blue}{LTV-MPC \;\textmd{(OSQP, one sparse QP)}}{%
+Linearise around the shifted previous plan:
+\[x_{t+k+1}=A_k\,x_{t+k}+B_k\,u_{t+k}+c_k\]
+Opponent ellipse $\rightarrow$ tangent half-space \;$n_k^\top[s,\,e_y]_k\ge n_k^\top p_k-\epsilon_k$\\[4pt]
+Pass left / right is non-convex $\rightarrow$ \textbf{one QP per side}, keep the cheapest\\[4pt]
+{\color{muted}Fixed sparsity: set up once, update numbers only.}}
+\end{columns}
+\end{frame}
+
+% 05 racing lines ----------------------------------------------------------
+\figslide{Results \;·\; solo lap}{Same cost, same racing line}{Closed loop on the Pacejka plant, coloured by speed.}{../figs/racing_lines.png}
+
+% 06 timing -----------------------------------------------------------------
+\begin{frame}\chaptag{Results \;·\; computation}
+\headline{Same lap, five times less computation}
+\vspace{0.15cm}
+\begin{columns}[c]
+\column{0.3\textwidth}
+\stat{blue}{34.2\,s}{LTV-MPC lap}\par\vspace{0.35cm}
+\stat{orange}{34.5\,s}{NMPC lap}\par\vspace{0.35cm}
+\stat{blue}{5.8\,ms}{LTV-MPC mean step\\(98\,\% of steps $\ge$ 50\,Hz)}\par\vspace{0.35cm}
+\stat{orange}{27.7\,ms}{NMPC mean step}
+\column{0.68\textwidth}
+\begin{tikzpicture}\node[fill=white,draw=line,rounded corners=4pt,inner sep=6pt]{\includegraphics[width=\linewidth]{../figs/solve_time_cdf.png}};\end{tikzpicture}
+\end{columns}
+\end{frame}
+
+% 07 speed (cost != metric) -----------------------------------------------
+\figslide{Results \;·\; cost vs.\ metric}{More optimal for the model $\neq$ faster on the car}{Two SQP iterations or full NMPC solve the model problem better, yet lap slower on the plant.}{../figs/speed_profile.png}
+
+% 08 terminal set ----------------------------------------------------------
+\begin{frame}\chaptag{Feasibility \;·\; terminal set}
+\headline{``Able to stop'', racing edition}
+\vspace{0.2cm}
+\begin{columns}[c]
+\column{0.55\textwidth}
+\begin{tikzpicture}\node[fill=card,draw=line,rounded corners=4pt,inner sep=10pt,text width=0.92\linewidth]{%
+\[\Xf=\big\{x:\;v\le v_{\text{brake}}(s)\big\}\]
+\vspace{-2pt}
+\small $v_{\text{brake}}(s)$: the highest speed at $s$ from which braking at $0.9\,a_{\max}$ keeps
+\[|\kappa(\sigma)|\,v(\sigma)^2\le a_{lat}\qquad\forall\,\sigma\ge s\]};\end{tikzpicture}
+\column{0.43\textwidth}\small
+The car/bike example from lecture: a plan is only safe if it ends in a state from which the car \textbf{can still stop}.\par\vspace{8pt}
+Here: every plan must end slow enough to brake for \textbf{every upcoming corner}.\par\vspace{8pt}
+{\color{muted}\footnotesize Control-invariant for the nominal model only; tested empirically on the plant.}
+\end{columns}
+\end{frame}
+
+% 09 ablation fig ----------------------------------------------------------
+\figslide{Feasibility \;·\; horizon ablation}{Persistent feasibility has a price}{Without $\Xf$, every horizon $\le1.8$\,s crashes. With it they finish; at 2.5\,s it costs 1.3--1.7\,s per lap.}{../figs/terminal_ablation.png}
+
+% 10 rules -----------------------------------------------------------------
+\begin{frame}\chaptag{Competitive racing \;·\; rules of engagement}
+\headline{The car behind must yield. Who exploits that?}
+\vspace{0.2cm}
+\begin{columns}[T]
+\column{0.32\textwidth}\card{muted}{A \;Unaware}{Defender drives its own racing line and ignores the ego.}
+\column{0.32\textwidth}\card{crit}{B \;Aware \& exploiting}{Knows the ego must leave space, so it mirrors the ego's lateral position: blocks and squeezes.}
+\column{0.32\textwidth}\card{good}{C \;Rule enforced}{May block while the ego is behind, but \textbf{may not move toward it} once the cars overlap.}
+\end{columns}
+\vspace{0.35cm}
+\begin{center}\small Defender: 26\,m/s top speed \;vs.\; ego: 32\,m/s \quad·\quad 9 initial conditions per pairing, 54 runs\end{center}
+\end{frame}
+
+% 11 IBR -------------------------------------------------------------------
+\begin{frame}\chaptag{Competitive racing \;·\; ego reasoning}
+\headline{Naive prediction vs.\ iterated best response}
+\vspace{0.15cm}
+\begin{columns}[T]
+\column{0.4\textwidth}
+\card{muted}{Naive ego}{Predicts the defender at constant speed and constant lateral offset:
+\[\hat s^{o}_{t+k}=s^o_t+v^o_t\,kT_s,\qquad \hat e^{o}_{y,t+k}=e^o_{y,t}\]
+{\color{muted}Cheap, but blind to blocking.}}
+\column{0.58\textwidth}
+\card{blue}{Game-theoretic ego (IBR)}{Simulate the defender's \emph{own} MPC and rules against the ego's plan, then re-plan:
+\[\textbf{for } i=1,\dots,K:\quad
+\begin{aligned}
+D^{(i)}&=\mathrm{BR}_{\text{def}}\big(E^{(i-1)}\big)\\
+E^{(i)}&=\mathrm{BR}_{\text{ego}}\big(D^{(i)}\big)
+\end{aligned}\]
+Apply the first input of $E^{(K)}$, with $K=2$: an approximate open-loop Nash equilibrium.}
+\end{columns}
+\end{frame}
+
+% 12 outcomes --------------------------------------------------------------
+\begin{frame}\chaptag{Results \;·\; 54 overtaking runs}
+\headline{Reasoning about the opponent beats reacting}
+\vspace{0.1cm}
+\begin{columns}[c]
+\column{0.27\textwidth}
+\stat{crit}{6/9}{naive ego pushed off track\\by defender B}\par\vspace{0.3cm}
+\stat{blue}{19 $\rightarrow$ 6}{incidents out of 27\\naive $\rightarrow$ IBR}\par\vspace{0.3cm}
+\stat{good}{6 $\rightarrow$ 11}{clean overtakes\\{\scriptsize IBR median step 43\,ms (10\,Hz loop)}}
+\column{0.71\textwidth}
+\begin{tikzpicture}\node[fill=white,draw=line,rounded corners=4pt,inner sep=6pt]{\includegraphics[width=\linewidth]{../figs/overtake_outcomes.png}};\end{tikzpicture}
+\end{columns}
+\end{frame}
+
+% 13 takeaways -------------------------------------------------------------
+{\darkpage
+\begin{frame}
+\begin{tikzpicture}[remember picture,overlay]
+ \fill[blue] ([xshift=0.75cm,yshift=-0.9cm]current page.north west) rectangle ++(1.2,-0.08);
+ \node[anchor=north west,font=\fontsize{22}{26}\selectfont\bfseries,text=white] at ([xshift=0.7cm,yshift=-1.15cm]current page.north west){Takeaways};
+\end{tikzpicture}
+\rule{0pt}{2.3cm}\par
+\tk{blue}{1}{A well-engineered \textbf{LTV-MPC matches NMPC} lap time at about \textbf{5$\times$ lower compute} ($\ge$50\,Hz).}
+\tk{aqua}{2}{A \textbf{braking terminal set} keeps short horizons on track; the guarantee costs lap time.}
+\tk{orange}{3}{\textbf{Cost $\neq$ metric:} maximising 2.5\,s of progress makes the car camp behind instead of finishing passes.}
+\tk{white}{4}{In competitive racing, \textbf{the rules and what each agent knows about them} matter as much as the controller.}
+\vspace{0.2cm}
+{\small\color{white!60}Next: learned terminal cost (LMPC) \;·\; generalised Nash solver \;·\; higher-fidelity simulator (CARLA)}
+\end{frame}}
+
+% 14 end -------------------------------------------------------------------
+{\darkpage
+\begin{frame}
+\begin{center}
+\vspace{0.6cm}
+{\fontsize{24}{28}\selectfont\bfseries Thank you}\par\vspace{0.6cm}
+{\normalsize\color{white!75}Code, figures and report}\par\vspace{0.15cm}
+{\normalsize\color{blue!60!white}github.com/thomaswand-lab/mpc-racing-overtaking}\par\vspace{1.0cm}
+{\small\color{white!55}Elouan Bruneau \;·\; Stanislas Henon \;·\; Thomas Wand \quad|\quad ME C231A / EECS C220B}
+\end{center}
+\end{frame}}
+\end{document}
