@@ -1,0 +1,230 @@
+{
+ "NMPC": {
+  "dnf": false,
+  "t_cold": 32.81726899967907,
+  "lap_time": 34.54175750118764,
+  "max_viol": 0.04379585353423998,
+  "time_off": 0.2,
+  "mean_v": 21.571318578189842,
+  "max_alat": 8.515314884654074,
+  "t_mean": 27.687903869573873,
+  "t_p95": 35.83211559980555,
+  "t_max": 599.7474670002703,
+  "fails": 0,
+  "freq_ok": 0.2144927536231884,
+  "ctrl": "NMPC",
+  "case": "nominal",
+  "seed": 0,
+  "N": 25,
+  "term": "relaxed"
+ },
+ "LTV": {
+  "dnf": false,
+  "t_cold": 6.10102700011339,
+  "lap_time": 34.17740399324549,
+  "max_viol": 0.0490344600431909,
+  "time_off": 0.2,
+  "mean_v": 21.760593188677078,
+  "max_alat": 8.532261501578393,
+  "t_mean": 5.838641296194672,
+  "t_p95": 11.537937999946735,
+  "t_max": 28.393948000029923,
+  "fails": 0,
+  "freq_ok": 0.9765395894428153,
+  "ctrl": "LTV",
+  "case": "nominal",
+  "seed": 0,
+  "N": 25,
+  "term": "relaxed"
+ },
+ "LTV-SQP2": {
+  "dnf": false,
+  "t_cold": 6.467489999977261,
+  "lap_time": 34.68466252073814,
+  "max_viol": 0.031182899090733684,
+  "time_off": 0.2,
+  "mean_v": 21.545875347047797,
+  "max_alat": 8.499708443642666,
+  "t_mean": 8.66783117629173,
+  "t_p95": 15.580490750267018,
+  "t_max": 40.20565899963913,
+  "fails": 0,
+  "freq_ok": 0.9797687861271677,
+  "ctrl": "LTV-SQP2",
+  "case": "nominal",
+  "seed": 0,
+  "N": 25,
+  "term": "relaxed"
+ },
+ "race": {
+  "A-naive": {
+   "contact": 5,
+   "clean overtake": 2,
+   "no overtake (safe)": 2,
+   "median_ms": 17.817148499716495,
+   "p95_ms": 53.74248684986468
+  },
+  "A-ibr": {
+   "clean overtake": 3,
+   "no overtake (safe)": 6,
+   "median_ms": 41.34573450005519,
+   "p95_ms": 112.58199589997267
+  },
+  "B-naive": {
+   "crash (a car left the track)": 6,
+   "clean overtake": 1,
+   "contact": 2,
+   "median_ms": 17.898743999921862,
+   "p95_ms": 45.358426299753745
+  },
+  "B-ibr": {
+   "no overtake (safe)": 2,
+   "crash (a car left the track)": 3,
+   "clean overtake": 4,
+   "median_ms": 43.58061750008346,
+   "p95_ms": 83.45908289982158
+  },
+  "C-naive": {
+   "crash (a car left the track)": 5,
+   "clean overtake": 3,
+   "contact": 1,
+   "median_ms": 15.083486000094126,
+   "p95_ms": 42.65382599987788
+  },
+  "C-ibr": {
+   "no overtake (safe)": 2,
+   "crash (a car left the track)": 3,
+   "clean overtake": 4,
+   "median_ms": 43.46727499978442,
+   "p95_ms": 85.31313299999965
+  }
+ },
+ "ablation": [
+  {
+   "N": 8,
+   "term": "none",
+   "lap_time": NaN,
+   "max_viol": 2.018138317890825,
+   "dnf": true,
+   "t_mean": 1.4262969036160458
+  },
+  {
+   "N": 8,
+   "term": "strict",
+   "lap_time": 41.03526326513317,
+   "max_viol": 1.1230682264397105,
+   "dnf": false,
+   "t_mean": 1.538973924395644
+  },
+  {
+   "N": 8,
+   "term": "relaxed",
+   "lap_time": 41.99084548608765,
+   "max_viol": 1.9567532684402922,
+   "dnf": false,
+   "t_mean": 1.568115828168523
+  },
+  {
+   "N": 12,
+   "term": "none",
+   "lap_time": NaN,
+   "max_viol": 1.3780618446005768,
+   "dnf": true,
+   "t_mean": 2.2442776000014635
+  },
+  {
+   "N": 12,
+   "term": "strict",
+   "lap_time": 39.84356990096736,
+   "max_viol": 0.8057214807872626,
+   "dnf": false,
+   "t_mean": 2.4521345954888685
+  },
+  {
+   "N": 12,
+   "term": "relaxed",
+   "lap_time": 39.61992081420572,
+   "max_viol": 1.4134277627298264,
+   "dnf": false,
+   "t_mean": 2.200750171712139
+  },
+  {
+   "N": 18,
+   "term": "none",
+   "lap_time": NaN,
+   "max_viol": 2.43853156078654,
+   "dnf": true,
+   "t_mean": 3.546066767271854
+  },
+  {
+   "N": 18,
+   "term": "strict",
+   "lap_time": 36.25184629126384,
+   "max_viol": 0.0,
+   "dnf": false,
+   "t_mean": 3.9501085414395267
+  },
+  {
+   "N": 18,
+   "term": "relaxed",
+   "lap_time": 36.67867494717399,
+   "max_viol": 0.0,
+   "dnf": false,
+   "t_mean": 3.5869906256872732
+  },
+  {
+   "N": 25,
+   "term": "none",
+   "lap_time": 32.8597142404747,
+   "max_viol": 0.15078162461217293,
+   "dnf": false,
+   "t_mean": 6.908693085371973
+  },
+  {
+   "N": 25,
+   "term": "strict",
+   "lap_time": 34.51982810460162,
+   "max_viol": 0.01386617205541274,
+   "dnf": false,
+   "t_mean": 5.489244139106882
+  },
+  {
+   "N": 25,
+   "term": "relaxed",
+   "lap_time": 34.17740399324549,
+   "max_viol": 0.0490344600431909,
+   "dnf": false,
+   "t_mean": 5.897309639280021
+  }
+ ],
+ "braking": [
+  {
+   "ctrl": "NMPC",
+   "gap0": 10.0,
+   "min_dist": 0.46143835062672384,
+   "collision_time": 0.0,
+   "max_viol": 0.0
+  },
+  {
+   "ctrl": "NMPC",
+   "gap0": 15.0,
+   "min_dist": 0.4301865870825669,
+   "collision_time": 0.0,
+   "max_viol": 0.0
+  },
+  {
+   "ctrl": "LTV",
+   "gap0": 10.0,
+   "min_dist": 0.5097168802471463,
+   "collision_time": 0.0,
+   "max_viol": 0.0
+  },
+  {
+   "ctrl": "LTV",
+   "gap0": 15.0,
+   "min_dist": 0.36580666053063543,
+   "collision_time": 0.0,
+   "max_viol": 0.0
+  }
+ ]
+}

@@ -1,0 +1,133 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.7in]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,hyperref,xcolor,enumitem}
+\usepackage[font=small,labelfont=bf]{caption}
+\setlist{nosep,leftmargin=1.2em}
+\newcommand{\Xf}{\mathcal X_f}
+\title{\vspace{-1.2em}Real-Time Autonomous Racing \& Overtaking via NMPC and LTV-MPC\\
+\large ME C231A / EECS C220B Final Project}
+\author{Elouan Bruneau (3043162463) \quad Stanislas Henon (3043165672) \quad Thomas Wand (3043183497)\\[2pt]
+\small Video: \url{https://youtu.be/VIDEO_ID} \quad Code: \url{https://github.com/USER/REPO}}
+\date{December 15, 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+We compare a nonlinear MPC (CasADi/IPOPT) and a sparse linear time-varying MPC (OSQP) for autonomous racing and overtaking. Both share the same progress-maximising cost, soft track, friction and opponent constraints, and a braking terminal set. Both are evaluated closed-loop on a dynamic bicycle plant with Pacejka tires that neither controller models. The LTV-MPC matches the NMPC lap time (34.2 vs.\ 34.5\,s) at about $5\times$ lower computation ($\ge$50\,Hz in 98\% of steps), and the terminal set keeps horizons of 1.8\,s or less from crashing. For competitive racing we define rules of engagement and test a defender that exploits the overtaker's duty to avoid collisions. A naive MPC is pushed off the track in 6 of 9 runs. An iterated-best-response (game-theoretic) ego cuts incidents from 19/27 to 6/27 and nearly doubles clean overtakes, within a 10\,Hz control loop. A 5-minute video presentation is at \url{https://youtu.be/VIDEO_ID}.
+\end{abstract}
+
+\section{Objective and what changed since the proposal}
+We benchmark two receding-horizon controllers for autonomous racing, a nonlinear MPC (NMPC, CasADi/IPOPT) and a sparse linear time-varying MPC (LTV-MPC, OSQP). We compare them on lap time, safety (track and opponent clearance), and computation time under disturbances. Following the proposal feedback we made four changes:
+(i) every controller is evaluated on a \emph{higher-fidelity plant} (a dynamic bicycle model with Pacejka tires) that it does not model;
+(ii) we study \emph{competitive} racing with explicit \emph{rules of engagement}, including a defender that knows the overtaker must avoid it and exploits that, and an ego that reasons game-theoretically through iterated best response (IBR);
+(iii) both controllers share the same cost, horizon, constraints and tuning effort, so the comparison is fair;
+(iv) we separate the MPC \emph{cost} from the \emph{performance metrics} and discuss where the two disagree (Sec.~\ref{sec:disc}).
+
+\textbf{Related work.} Our Frenet-frame progress-maximising MPC follows the contouring-control formulation of Liniger et al.~[1] for 1:43 RC cars. Learning MPC (Rosolia and Borrelli~[2,3]) instead learns a terminal set and cost-to-go from previous laps; that is the natural fix for the short-horizon ``camping'' we observe (Sec.~\ref{sec:disc}). For multi-agent racing, Wang, Spica and Schwager~[4] and Wang et al.~[5] use iterated best response to approximate Nash equilibria, and our IBR ego is a simplified version of that idea. Zhu and Borrelli~[6] solve the open-loop generalised Nash equilibrium directly with a dedicated SQP (DG-SQP). We use IBR because each of its steps reuses our existing real-time QP.
+
+\section{Models}
+\textbf{Track.} The track is a closed 738\,m circuit (four corners of radius 18--55\,m and an S-chicane, 12\,m wide), described by its curvature $\kappa(s)$. Arc length $s$, lateral offset $e_y$ and heading error $e_\psi$ form the Frenet frame.
+
+\textbf{Prediction model $f$.} A kinematic bicycle in the Frenet frame, $x=[s,e_y,e_\psi,v]^\top$, $u=[a,\delta]^\top$, $\beta=\arctan(\tfrac{l_r}{l_f+l_r}\tan\delta)$:
+\begin{align*}
+\dot s&=\tfrac{v\cos(e_\psi+\beta)}{1-\kappa(s)e_y}, & \dot e_y&=v\sin(e_\psi+\beta),\\
+\dot e_\psi&=\tfrac{v}{l_r}\sin\beta-\kappa(s)\dot s, & \dot v&=a,
+\end{align*}
+discretised with RK4 (two substeps) and zero-order hold at $T_s=0.1$\,s, giving $x_{t+k+1}=f(x_{t+k},u_{t+k})$.
+
+\textbf{Plant $f_{\text{test}}$.} The simulator uses a 6-state dynamic bicycle model $[s,e_y,e_\psi,v_x,v_y,r]$ with Pacejka lateral forces ($\mu=1.1$), a friction-circle cap on the longitudinal force, and RK4 integration at 5\,ms. The only link between the two is the measured state, $x_t=x(t)$. Unmodelled tire slip is the main mismatch, so we \emph{tighten} the constraints: an extra 1.0\,m track margin, and a lateral-acceleration budget of $0.75\mu g$. With these margins, a nominal lap stays within 0.06\,m of the track limit.
+
+\section{MPC formulation (shared by both solvers)}
+At every $t$ we solve the CFTOC
+\begin{align*}
+\min_{U_t}\;& \underbrace{-q_s(s_{t+N}-s_t)}_{p(x_{t+N})}+\rho(\epsilon)\\[-2pt]
+&+\textstyle\sum_{k=0}^{N-1}\|u_{t+k}\|_R^2+\|\Delta u_{t+k}\|_{R_\Delta}^2+q_{e}e_{y,t+k}^2\\
+\text{s.t. }& x_{t+k+1}=f(x_{t+k},u_{t+k}),\quad x_t=x(t),\\
+& u_{t+k}\in\mathcal U,\quad |\Delta u_{t+k}|\le \dot u_{\max}T_s,\\
+& |e_{y,t+k}|\le w-\epsilon^{e}_k\quad\text{(track)},\\
+& |v^2\tan\delta/L|\le a_{lat}+\epsilon^{lat}_k\quad\text{(friction)},\\
+& \big\|\big(\tfrac{s-s^o_{t+k}}{A},\tfrac{e_y-e^o_{y,t+k}}{B}\big)\big\|_2\ge 1-\epsilon^{o}_k\;\text{(opponent)},\\
+& x_{t+N}\in\Xf=\{x: v\le v_{\text{brake}}(s)\}\quad\text{(terminal set)},
+\end{align*}
+with $N=25$ (a 2.5\,s horizon). All slacks $\epsilon\ge0$ use exact $\ell_1$ penalties plus small quadratic terms. Opponent slack is $10\times$ more expensive than track slack, because contact is worse than running wide.
+
+The \emph{terminal set} is the racing analogue of the lecture's ``able to stop'' set from the car/bike example. $v_{\text{brake}}(s)$ is the highest speed from which the car can still brake for every upcoming corner. It comes from a backward pass over $|\kappa|v^2\le a_{lat}$ at 90\% of the maximum braking. A strict version uses the centreline radius; a relaxed version credits the wider racing-line radius. $\Xf$ is control-invariant only for the nominal model, so we treat it as a design ingredient and test it empirically (Sec.~\ref{sec:res}), rather than claiming a recursive-feasibility proof under mismatch.
+
+\textbf{NMPC.} Multiple shooting in CasADi, solved with IPOPT (MUMPS), warm-started from the shifted previous solution and its multipliers. $\kappa(s)$ is a CasADi interpolant, and $v_{\text{brake}}$ is a $C^2$ B-spline so that IPOPT sees smooth derivatives.
+
+\textbf{LTV-MPC.} Real-time-iteration linearisation around the previous inputs, shifted and rolled out from $x(t)$. This yields $x_{t+k+1}=A_kx_{t+k}+B_ku_{t+k}+c_k$, with $(A_k,B_k)$ obtained by CasADi automatic differentiation. Without substitution the QP is sparse (lecture Sec.~4). Its pattern is fixed, so OSQP is set up \emph{once} and each step only updates $(q,A_{\text{val}},l,u)$. Three details mattered:
+(a) $s$ is expressed relative to $s_t$, because absolute $s$ of order $10^2$\,m made OSQP hit its iteration limit;
+(b) the ellipse is convexified to the tangent half-space at the radial projection of the linearisation point, which is a conservative inner approximation;
+(c) passing left or right is a non-convex either/or decision, exactly like the lecture's bike example. Following its \emph{Option A}, we solve one QP per homotopy class (follow the previous plan, pass left, pass right) and apply the cheapest, with a small hysteresis bonus that prevents chattering.
+
+\section{Competitive racing: rules of engagement}
+The defender is slower on the straights (26 vs.\ 32\,m/s top speed) and runs its own LTV-MPC. Responsibility follows racing convention: the car behind (or alongside) must avoid the car ahead. We compare three defender rule sets:
+\begin{itemize}
+\item[\textbf{A}] \emph{unaware}: drives its own racing line.
+\item[\textbf{B}] \emph{aware and exploiting}: knows the overtaker must leave space, so it mirrors the ego's lateral position whenever the ego is within 40\,m behind, including when alongside (it squeezes).
+\item[\textbf{C}] \emph{rule enforced}: may block while the ego is behind, but once the cars overlap it may not move toward the ego, and it shares responsibility for avoiding contact.
+\end{itemize}
+The ego uses either a \textbf{naive} constant-velocity prediction of the defender, or \textbf{IBR}. In IBR the ego simulates the defender's MPC and rule set against the ego's own plan, re-plans against the predicted response, and repeats twice. This is a standard approximation of the open-loop Nash equilibrium~[4,5]; [6] solves for local generalised Nash equilibria directly. Each of the 6 cells is run from 9 initial conditions: gaps of 12/20/28\,m and lateral offsets of $-2/0/+2$\,m, over 25\,s.
+
+\section{Results}\label{sec:res}
+\begin{table*}[t]\centering\small
+\caption{Single-car benchmark on the Pacejka plant ($N=25$, relaxed $\Xf$, same cost and constraints for all three). Controller time includes linearisation and Python overhead, and excludes the first (cold-start) solve. Wet: $\mu=0.75$ through the chicane, unknown to the MPC. Noise: $\sigma=0.05$ on $(v_y,r)$ every step, 5 seeds.}
+\label{tab:solo}
+\resizebox{\textwidth}{!}{\begin{tabular}{lcccccccc}\toprule
+ & lap [s] & max viol.\ [m] & mean [ms] & p95 [ms] & max [ms] & $\le$20\,ms & wet: lap / viol. & noise: mean lap / worst viol.\\\midrule
+\csname @@input\endcsname tab_solo.tex 
+\bottomrule\end{tabular}}
+\end{table*}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{../figs/speed_profile.png}
+\caption{Closed-loop speed vs.\ arc length. The grey region is where the current speed exceeds $v_{\text{brake}}(s)$, i.e.\ the car could not yet be terminal-feasible there.}\label{fig:speed}
+\end{figure}
+
+\textbf{NMPC vs.\ LTV-MPC.} \input{txt_solo.tex}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{../figs/solve_time_cdf.png}
+\caption{Controller time per step (CDF, log scale). Single-QP LTV-MPC clears 50\,Hz; IBR stays within the 100\,ms control period most of the time.}\label{fig:time}
+\end{figure}
+
+\textbf{Terminal set (recursive feasibility in practice).} \input{txt_ablation.tex}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{../figs/terminal_ablation.png}
+\caption{Horizon ablation for the LTV-MPC with and without $\Xf$.}\label{fig:abl}
+\end{figure}
+
+\textbf{Overtaking.} \input{txt_race.tex}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{../figs/overtake_outcomes.png}
+\caption{Outcome of 54 overtaking runs (9 per cell).}\label{fig:race}
+\end{figure}
+\begin{table}[t]\centering\small
+\caption{Overtaking outcomes (counts out of 9), mean time to a clean pass, and ego controller time (median / p95).}\label{tab:race}
+\resizebox{\linewidth}{!}{\begin{tabular}{llccccrr}\toprule
+def & ego & clean & no pass & contact & crash & $t_{\text{pass}}$ [s] & ms\\\midrule
+\csname @@input\endcsname tab_race.tex 
+\bottomrule\end{tabular}}
+\end{table}
+
+\section{Discussion: cost vs.\ metrics, assumptions, limits}\label{sec:disc}
+\input{txt_disc.tex}
+
+\section{Conclusion}
+\input{txt_concl.tex}
+
+\small
+\textbf{Code.} Python 3, CasADi 3.6, OSQP 1.1. \texttt{track.py}, \texttt{models.py} (prediction model and plant), \texttt{nmpc.py}, \texttt{ltvmpc.py}, \texttt{sim.py} (closed loop, rules of engagement, IBR), \texttt{exp\_*.py} (experiments), \texttt{viz.py}/\texttt{make\_figs.py}.
+
+\textbf{References.}
+[1] A.~Liniger, A.~Domahidi, M.~Morari, ``Optimization-based autonomous racing of 1:43 scale RC cars,'' \emph{Optim.\ Control Appl.\ Methods}, 2015.
+[2] U.~Rosolia, F.~Borrelli, ``Learning model predictive control for iterative tasks,'' \emph{IEEE TAC}, 2018.
+[3] U.~Rosolia, F.~Borrelli, ``Learning how to autonomously race a car: a predictive control approach,'' \emph{IEEE TCST}, 2020.
+[4] Z.~Wang, R.~Spica, M.~Schwager, ``Game theoretic motion planning for multi-robot racing,'' \emph{DARS}, 2019.
+[5] M.~Wang, Z.~Wang, J.~Talbot, J.~C.~Gerdes, M.~Schwager, ``Game-theoretic planning for self-driving cars in multivehicle competitive scenarios,'' \emph{IEEE T-RO}, 2021.
+[6] E.~L.~Zhu, F.~Borrelli, ``A sequential quadratic programming approach to the solution of open-loop generalized Nash equilibria for autonomous racing,'' arXiv:2404.00186, 2024.
+[7] F.~Borrelli, A.~Bemporad, M.~Morari, \emph{Predictive Control for Linear and Hybrid Systems}, 2017.
+[8] B.~Stellato et al., ``OSQP: an operator splitting solver for quadratic programs,'' \emph{Math.\ Prog.\ Comp.}, 2020.
+[9] J.~Andersson et al., ``CasADi,'' \emph{Math.\ Prog.\ Comp.}, 2019.
+\end{document}
